@@ -264,6 +264,10 @@
     })();
   </script>
 
+  <!-- ماژول آپدیتِ پوستهٔ دسکتاپ: در مرورگر/PWA کاملاً بی‌اثر است
+       (بدون window.electronShell همان اول برمی‌گردد)؛ فقط داخل Electron
+       بلوک «🔄 به‌روزرسانی برنامه» را به «فروشگاه من» اضافه می‌کند. -->
+  <script src="./js/shell-update.js"></script>
   <script type="module" src="./js/main.js"></script>
 </body>
 </html>

@@ -1,0 +1,59 @@
+# =============================================================
+#  electron-builder — تنظیمات نسخهٔ ویندوز (EXE)
+#
+#  ⚠️ artifactName قطعی است و باید دقیقاً با downloadUrl در
+#     update-manifest.json یکی باشد:
+#       MarketGame-${version}-setup.exe
+#     و تگ انتشار GitHub هم v${version} است.
+# =============================================================
+
+appId: com.karoangus.marketgame
+productName: MarketGame
+artifactName: MarketGame-${version}-setup.exe
+
+directories:
+  output: dist
+  buildResources: electron
+
+# فقط فایل‌های خودِ برنامه + پوسته؛ تست/ابزار/مستندات داخل EXE نمی‌روند
+files:
+  - index.html
+  - manifest.webmanifest
+  - sw.js
+  - app-version.json
+  - update-manifest.json
+  - css/**
+  - js/**
+  - vendor/**
+  - icons/**
+  - games/**
+  - electron/main.js
+  - electron/preload.js
+  - electron/server.js
+  - electron/package.json
+  - package.json
+
+asar: true
+
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: سوپرمارکت من
+  # دانلود تفاضلی: فقط بایت‌های تغییریافته از .blockmap دانلود می‌شود
+  differentialPackage: true
+
+# خوراک آپدیت electron-updater روی GitHub Releases همین ریپوست
+publish:
+  - provider: github
+    owner: karoangus
+    repo: market-game
+    releaseType: release

@@ -116,6 +116,12 @@ html.pseudo-fullscreen body {
   touch-action: none; /* کنترل اول‌شخص: لمس صفحه نباید صفحه را اسکرول کند */
   background: #0a141d;
 }
+/* روی دسکتاپ نشانگرِ «گرفتن» دعوت به کشیدن برای نگاه‌کردن است
+   (وقتی قفلِ ماوس نیست) — روی موبایل بی‌اثر است */
+@media (hover: hover) and (pointer: fine) {
+  #scene { cursor: grab; }
+  #scene:active { cursor: grabbing; }
+}
 :fullscreen #scene,
 :-webkit-full-screen #scene,
 .pseudo-fullscreen #scene {

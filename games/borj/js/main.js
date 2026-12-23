@@ -219,18 +219,49 @@ const KEYMAP = {
   Space: 'jump',
   KeyW: 'jump',
 };
+// همان نگاشت بر اساس حرفِ زده‌شده (e.key) — برای چیدمان فارسی/AZERTY
+const KEYMAP_BY_KEY = {
+  a: 'left',
+  q: 'left',
+  'ش': 'left',
+  d: 'right',
+  'ی': 'right',
+  'ي': 'right',
+  w: 'jump',
+  z: 'jump',
+  'ص': 'jump',
+  ' ': 'jump',
+};
 function bindKeys() {
   document.addEventListener('keydown', (e) => {
-    const k = KEYMAP[e.code];
+    // 🐛 مکث با Escape/P قبلاً هیچ‌وقت نمی‌رسید: اولِ هندلر برای کلیدِ
+    // ناموجود در KEYMAP برمی‌گشت (return) و چکِ Escape پایینِ آن مرده بود.
+    if (e.code === 'Escape' || e.code === 'KeyP') {
+      if (!e.repeat) togglingPause();
+      return;
+    }
+    // پشتیبانِ e.key برای چیدمان‌های غیر-QWERTY (فارسی/AZERTY): مثلاً
+    // در AZERTY پرش با Z و حتی جهتِ چپ با Q زده می‌شود.
+    const k = KEYMAP[e.code] || KEYMAP_BY_KEY[(e.key || '').toLowerCase()];
     if (!k) return;
     keys[k] = true;
-    if (k === 'jump') e.preventDefault();
+    // جهت‌ها و اسپیس روی دسکتاپ صفحه را اسکرول می‌کردند — همه را مهار کن
+    e.preventDefault();
     audio.unlock();
-    if (e.code === 'Escape' || e.code === 'KeyP') togglingPause();
   });
   document.addEventListener('keyup', (e) => {
-    const k = KEYMAP[e.code];
+    const k = KEYMAP[e.code] || KEYMAP_BY_KEY[(e.key || '').toLowerCase()];
     if (k) keys[k] = false;
+  });
+  // با فوکوس‌رفتنِ پنجره/تب کلیدهای نگه‌داشته‌شده گیر نکنند
+  const clearKeys = () => {
+    keys.left = false;
+    keys.right = false;
+    keys.jump = false;
+  };
+  window.addEventListener('blur', clearKeys);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) clearKeys();
   });
 }
 function togglingPause() {
@@ -259,6 +290,8 @@ function bindTouch(id, key) {
     if (e) e.preventDefault();
     keys[key] = false;
     el.classList.remove('on');
+    // فوکوس روی دکمه نمانَد وگرنه Space روی دسکتاپ همان دکمه را دوباره می‌زد
+    if (document.activeElement === el) el.blur();
   };
   el.addEventListener('pointerdown', down);
   el.addEventListener('pointerup', up);

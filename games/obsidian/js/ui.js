@@ -80,10 +80,26 @@ export class UI {
     // کلیدهای ۱..۹ برای انتخاب
     document.addEventListener('keydown', (e) => {
       if (e.target && /input|textarea/i.test(e.target.tagName)) return;
-      const n = parseInt(e.key, 10);
+      // 🐛 روی چیدمان فارسی، ردیف اعداد «۱۲۳…» می‌دهد و parseInt روی
+      // آن‌ها NaN است — انتخاب با کلید روی دسکتاپِ فارسی مرده بود.
+      // هم رقمِ فارسی/عربیِ e.key و هم Digit/Numpadِ e.code پذیرفته است.
+      let n = parseInt(e.key, 10);
+      if (!(n >= 1 && n <= 9)) {
+        const faDigit = '۰۱۲۳۴۵۶۷۸۹'.indexOf(e.key);
+        const arDigit = '٠١٢٣٤٥٦٧٨٩'.indexOf(e.key);
+        if (faDigit >= 1) n = faDigit;
+        else if (arDigit >= 1) n = arDigit;
+        else {
+          const m = /^(?:Digit|Numpad)([1-9])$/.exec(e.code || '');
+          if (m) n = parseInt(m[1], 10);
+        }
+      }
       if (n >= 1 && n <= 9) this.choose(n - 1);
       if (e.key === 'Escape') this.closeSheets();
-      if (e.key === 'Enter') this.choose(0);
+      // Enter روی دکمهٔ فوکوس‌شده هم کلیکِ همان دکمه را می‌زند و هم
+      // choose(0) — دوبار انتخاب. وقتی فوکوس روی دکمه است، کار را به
+      // کلیکِ بومی بسپار.
+      if (e.key === 'Enter' && !(e.target && e.target.tagName === 'BUTTON')) this.choose(0);
     });
     voice.on(() => this.syncVoiceButtons());
     this.syncVoiceButtons();

@@ -14,7 +14,7 @@
 //  ➕ هنگام تغییر فایل‌های اپ، VERSION را تغییر بده تا کش‌های قدیمی
 //     پاک شوند (در activate همهٔ کش‌های versionهای قبل حذف می‌شوند).
 // =============================================================
-const VERSION = 'market-game-v10';
+const VERSION = 'market-game-v12';
 const SHELL_CACHE = `${VERSION}-shell`;
 const RUNTIME_CACHE = `${VERSION}-runtime`;
 
@@ -41,7 +41,9 @@ const APP_SHELL = [
   './js/fullscreen.js',
   './js/customers.js',
   './js/ui.js',
+  './js/shell-update.js',
   './js/main.js',
+  './app-version.json',
   './icons/icon-192.png',
   './icons/icon-512.png',
 ];

@@ -52,7 +52,84 @@ export const RUN_FOV_BOOST = 8; // باز شدن FOV هنگام تندروی (ح
 
 // ---------- متن راهنمای کنترل ----------
 const TIP_TOUCH = '🕹️ چپ: راه‌رفتن · 🏃 نگه‌دار = دویدن · راست: نگاه';
-const TIP_MOUSE = '🖱️ کلیک: دوربین · WASD حرکت · Shift دویدن · E تعامل';
+const TIP_MOUSE = '🖱️ کلیک یا بکش: نگاه · WASD حرکت · Shift دویدن · E تعامل';
+const TIP_MOUSE_DRAG =
+  '🖱️ قفلِ ماوس در دسترس نیست — بکش و نگاه کن · WASD حرکت · Shift دویدن · E تعامل';
+
+/**
+ * آیا دستگاه «لمسیِ اولیه» است؟ (موبایل/تبلت)
+ *
+ * 🐛 باگ دسکتاپ: قبلاً فقط «وجودِ» لمس کافی بود — ‎maxTouchPoints > 0‎.
+ * خیلی از لپ‌تاپ‌های ویندوزی صفحهٔ لمسی دارند و این شرط روی آن‌ها هم
+ * برقرار بود؛ نتیجه: بازی آن‌ها را «موبایل» می‌پنداشت، Pointer Lock
+ * هرگز درخواست نمی‌شد و نگاه با ماوس روی دسکتاپ عملاً مرده بود.
+ * حالا ملاک، «دقیق‌ترین ورودیِ اصلی» است: اگر پوینترِ دقیق (ماوس/
+ * ترک‌پد) باشد حالت ماوس است؛ فقط وقتی لمس تنها راهِ دقیق است لمسی.
+ * خالص است — در تست با env جعلی صدا زده می‌شود.
+ */
+export function detectTouchMode(env) {
+  let e = env;
+  if (!e) {
+    e = {};
+    try {
+      if (typeof window !== 'undefined' && window.matchMedia) {
+        e.coarse = window.matchMedia('(pointer: coarse)').matches;
+        e.fine = window.matchMedia('(pointer: fine)').matches;
+      }
+    } catch (_) {}
+    if (typeof navigator !== 'undefined') e.maxTouchPoints = navigator.maxTouchPoints | 0;
+    if (typeof window !== 'undefined') e.hasTouchStart = 'ontouchstart' in window;
+  }
+  if (e.coarse && !e.fine) return true;
+  if (e.fine) return false;
+  // اطلاعاتِ دقیق در دسترس نیست → همان حدسِ قدیمی
+  return (e.maxTouchPoints | 0) > 0 || !!e.hasTouchStart;
+}
+
+// ---------- نگاشت کلیدها: هم e.code هم e.key ----------
+// 🐛 باگ دسکتاپ/کیبوردهای غیر-QWERTY: فقط e.code خوانده می‌شد. روی
+// چیدمان فارسی، حروفِ جای WASD روی صفحه «ص ش س ی» هستند و روی AZERTY
+// (فرانسوی) حرکت با «ZQSD» انجام می‌شود؛ کاربر آن حروف را می‌زند و
+// هیچ حرکتی اتفاق نمی‌افتد. حالا هر دو منبع به کدهای کانونی نگاشت
+// می‌شوند — e.code برای چیدمان‌های استاندارد، e.key به‌عنوان پشتیبان.
+const KEY_LETTER_ALIASES = {
+  w: 'KeyW',
+  z: 'KeyW', // AZERTY: جلو = Z
+  'ص': 'KeyW', // فارسی: جای W روی صفحه
+  s: 'KeyS',
+  'س': 'KeyS',
+  a: 'KeyA',
+  q: 'KeyA', // AZERTY: چپ = Q
+  'ش': 'KeyA',
+  d: 'KeyD',
+  'ی': 'KeyD', // فارسی (ی)
+  'ي': 'KeyD', // عربی (ي)
+  e: 'KeyE',
+  'ث': 'KeyE',
+};
+
+/** از روی (code, key) یک رویداد کلید، کدهای کانونیِ معادل را می‌دهد */
+export function keyToCanonicalCodes(code, key) {
+  const out = [];
+  const push = (c) => {
+    if (c && !out.includes(c)) out.push(c);
+  };
+  push(typeof code === 'string' && code ? code : null);
+  if (typeof key === 'string' && key) {
+    const k = key.length === 1 ? key.toLowerCase() : key;
+    if (k === ' ') push('Space');
+    else if (k === 'Shift') {
+      push('ShiftLeft');
+      push('ShiftRight');
+    } else if (KEY_LETTER_ALIASES[k]) push(KEY_LETTER_ALIASES[k]);
+  }
+  return out;
+}
+
+/** وضعیت کلیدها را با هر دو منبع (code+key) به‌روز می‌کند */
+export function setKeyState(keys, code, key, down) {
+  for (const c of keyToCanonicalCodes(code, key)) keys[c] = !!down;
+}
 
 // =============================================================
 //  توابع خالص — منطق اصلی، بدون هیچ وابستگی به DOM
@@ -222,12 +299,13 @@ export class FirstPerson {
     this._shelfAims = null;
 
     // --- ورودی ---
-    this.touchMode =
-      (typeof navigator !== 'undefined' && (navigator.maxTouchPoints | 0) > 0) ||
-      (typeof window !== 'undefined' && 'ontouchstart' in window);
+    this.touchMode = detectTouchMode();
     this.locked = false;
+    this._lockFailed = false; // Pointer Lock رد شد → نگاه با «کشیدنِ ماوس»
     this._joy = null; // { id, ox, oy }
     this._look = null; // { id, lx, ly, moved, t0 }
+    this._dragLook = null; // کشیدنِ ماوس بدون قفل: { id, lx, ly, moved }
+    this._suppressClick = false; // کلیکِ بعد از درگ نباید قفل/تعامل را تریگر کند
     this._tipDismissed = false;
 
     this._buildDom();
@@ -279,43 +357,82 @@ export class FirstPerson {
     }
   }
 
+  /** حالت لمسی/ماوسی عوض شود (دستگاه هیبریدی) — متن راهنما هم تازه شود */
+  _setTouchMode(v) {
+    if (this.touchMode === v) return;
+    this.touchMode = v;
+    if (this.elTip) this.elTip.innerHTML = this._tipText();
+  }
+
+  _tipText() {
+    if (this.touchMode) return TIP_TOUCH;
+    return this._lockFailed ? TIP_MOUSE_DRAG : TIP_MOUSE;
+  }
+
   // ---------------- اتصال ورودی‌ها ----------------
   _bind() {
     if (typeof window === 'undefined' || !window.addEventListener) return;
     window.addEventListener('keydown', (e) => {
-      if (!e.repeat) this.keys[e.code] = true;
+      const codes = keyToCanonicalCodes(e.code, e.key);
+      if (!e.repeat) setKeyState(this.keys, e.code, e.key, true);
       if (
-        this._gameKeys(e.code) &&
+        codes.some((c) => this._gameKeys(c)) &&
         this.mode === 'play' &&
         !this.attract &&
         !this.isBlocked() &&
         e.preventDefault
       )
         e.preventDefault();
-      if (e.code === 'KeyE' && !e.repeat) this._interact();
+      if (codes.includes('KeyE') && !e.repeat) this._interact();
     });
     window.addEventListener('keyup', (e) => {
-      this.keys[e.code] = false;
+      setKeyState(this.keys, e.code, e.key, false);
     });
     window.addEventListener('blur', () => {
       this.keys = Object.create(null);
       this._releaseTouch();
     });
+    // 🐛 تب که مخفی شود کلیدِ نگه‌داشته‌شده «گیر» می‌کرد و بازیکن با
+    // برگشتن به تب خودبه‌خود راه می‌افتاد — روی دسکتاپ (Alt+Tab) رایج.
+    if (typeof document !== 'undefined' && document.addEventListener) {
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+          this.keys = Object.create(null);
+          this._releaseTouch();
+        }
+      });
+    }
 
     const cv = this.canvas;
     if (!cv || !cv.addEventListener || typeof document === 'undefined' || !document.addEventListener)
       return;
     cv.addEventListener('contextmenu', (e) => e.preventDefault && e.preventDefault());
     cv.addEventListener('click', () => {
+      if (this._suppressClick) {
+        this._suppressClick = false;
+        return; // این کلیک، پس‌لرزهٔ «کشیدن برای نگاه» بود — کاری نکن
+      }
       if (this.attract || this.mode !== 'play' || this.isBlocked()) return;
       if (this.touchMode) return; // در حالت لمسی، ضربه از مسیر pointer مدیریت می‌شود
-      if (!this.locked) this._requestLock();
-      else this._interact();
+      if (this.locked) this._interact();
+      else if (this._lockFailed) this._interact(); // قفل نداریم؛ کلیک = تعامل
+      else this._requestLock();
     });
     document.addEventListener('pointerlockchange', () => {
       this.locked = document.pointerLockElement === cv;
       if (this.locked) this._tipDismissed = true;
     });
+    // بعضی محیط‌ها Pointer Lock را رد می‌کنند (آی‌فریمِ بدون مجوز،
+    // سافاریِ قدیمی، Electron با تنظیمات خاص) — بازی نباید بی‌نگاه بماند:
+    // پرچم می‌خورد و راهِ «کشیدنِ ماوس» فعال می‌شود.
+    document.addEventListener(
+      'pointerlockerror',
+      () => {
+        this._lockFailed = true;
+        if (this.elTip) this.elTip.innerHTML = this._tipText();
+      },
+      true
+    );
     document.addEventListener('mousemove', (e) => {
       if (!this.locked || this._paused()) return;
       // در حالتِ افقیِ اجباری، جابه‌جاییِ ماوس هم باید بچرخد
@@ -368,13 +485,51 @@ export class FirstPerson {
     this.pitch = clampPitch(this.pitch - dy * sens);
   }
 
+  /**
+   * نگاه با کشیدنِ ماوس (وقتی Pointer Lock نیست/رد شده).
+   * نقطهٔ شروع را ثبت می‌کند؛ حرکت در _onMouseDragMove خوانده می‌شود.
+   */
+  _startDragLook(e) {
+    this._dragLook = {
+      id: e.pointerId,
+      lx: e.clientX || 0,
+      ly: e.clientY || 0,
+      moved: 0,
+    };
+  }
+
+  _onMouseDragMove(e) {
+    const d = this._dragLook;
+    if (!d || e.pointerId !== d.id) return;
+    const x = e.clientX || 0;
+    const y = e.clientY || 0;
+    const dx = x - d.lx;
+    const dy = y - d.ly;
+    d.lx = x;
+    d.ly = y;
+    d.moved += Math.abs(dx) + Math.abs(dy);
+    this._lookBy(dx, dy, LOOK_SENS_MOUSE);
+    if (d.moved > 6) {
+      this._tipDismissed = true;
+      this._suppressClick = true; // کلیکِ پایانیِ درگ، قفل را تریگر نکند
+    }
+  }
+
   // ---------------- لمسی: جوی‌استیک + نگاه ----------------
   _onPointerDown(e) {
-    if (e.pointerType !== 'mouse' && !this.touchMode) {
-      this.touchMode = true; // اولین لمس → حالت لمسی فعال شود
-      if (this.elTip) this.elTip.innerHTML = TIP_TOUCH;
+    if (e.pointerType === 'mouse') {
+      // 🐛 دستگاه هیبریدی (لپ‌تاپ لمسی): اولین کلیکِ واقعیِ ماوس یعنی
+      // کاربر با ماوس است — حالت لمسیِ اشتباه خودبه‌خود اصلاح می‌شود و
+      // Pointer Lock دوباره ممکن می‌شود.
+      this._setTouchMode(false);
+      if (!this.locked && !this._paused()) this._startDragLook(e);
+      // دکمه‌های HUD فوکوس را نگه می‌دارند و Space/Enter را قاپ می‌زنند
+      const ae = typeof document !== 'undefined' ? document.activeElement : null;
+      if (ae && ae.blur && ae.tagName === 'BUTTON') ae.blur();
+      return;
     }
-    if (e.pointerType === 'mouse' || this._paused()) return;
+    if (!this.touchMode) this._setTouchMode(true);
+    if (this._paused()) return;
     const { w, h } = this._size();
     const p = this._pt(e);
     try {
@@ -404,6 +559,10 @@ export class FirstPerson {
   }
 
   _onPointerMove(e) {
+    if (e.pointerType === 'mouse' && this._dragLook && !this.locked && !this._paused()) {
+      this._onMouseDragMove(e);
+      return;
+    }
     if (this._joy && e.pointerId === this._joy.id) {
       const p = this._pt(e);
       let dx = p.x - this._joy.ox;
@@ -438,6 +597,10 @@ export class FirstPerson {
   }
 
   _onPointerUp(e) {
+    if (this._dragLook && e.pointerId === this._dragLook.id) {
+      this._dragLook = null; // کلیکِ بعدی (رویداد click) قفل/تعامل را انجام می‌دهد
+      return;
+    }
     if (this._joy && e.pointerId === this._joy.id) {
       this._joy = null;
       this.moveInput.x = 0;
@@ -457,6 +620,7 @@ export class FirstPerson {
   _releaseTouch() {
     this._joy = null;
     this._look = null;
+    this._dragLook = null;
     this.moveInput.x = 0;
     this.moveInput.y = 0;
     this.touchRun = false;

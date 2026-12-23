@@ -93,6 +93,13 @@ function init() {
   });
   ui.showContinue(hasSave());
   window.addEventListener('resize', onResize);
+  // پیشرفت روی «مخفی‌شدن تب/بستن پنجره» هم ذخیره شود (دسکتاپ: Alt+Tab و بستن)
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && state) saveGame(state);
+  });
+  window.addEventListener('beforeunload', () => {
+    if (state) saveGame(state);
+  });
   // چرخش گوشی و تغییر orientation
   window.addEventListener('orientationchange', onOrientationChanged);
   // Screen Orientation API تغییر جهت
