@@ -18,7 +18,17 @@
 
 const path = require('node:path');
 const { app, BrowserWindow, Menu, shell, ipcMain } = require('electron');
-const { autoUpdater } = require('electron-updater');
+// 🐛 electron-updater باید در dependencies باشد تا داخل EXE بسته‌بندی شود
+// (در devDependencies می‌ماند و موقع اجرا «Cannot find module» می‌دهد —
+// نسخهٔ ۲٫۳٫۰ همین‌طور کرش می‌کرد). لودش اینجا دفاعی است: اگر به هر دلیلی
+// نبود، بازی بالا می‌آید و فقط «دانلود مستقیم کم‌حجم» غیرفعال می‌شود؛
+// دانلود کامل از صفحهٔ انتشارها همیشه در دسترس است.
+let autoUpdater = null;
+try {
+  ({ autoUpdater } = require('electron-updater'));
+} catch (err) {
+  console.warn('[shell] electron-updater در دسترس نیست؛ آپدیت مستقیم غیرفعال است:', err.message);
+}
 const { createStaticServer } = require('./server');
 
 const APP_TITLE = 'سوپرمارکت من';
@@ -47,30 +57,32 @@ function sendUpdateEvent(payload) {
 }
 
 // ---------------- electron-updater ----------------
-autoUpdater.autoDownload = false; // دانلود با دکمهٔ «دانلود مستقیم» در برنامه
-autoUpdater.autoInstallOnAppQuit = false; // نصب فقط با دکمهٔ «نصب با ریستارت»
+if (autoUpdater) {
+  autoUpdater.autoDownload = false; // دانلود با دکمهٔ «دانلود مستقیم» در برنامه
+  autoUpdater.autoInstallOnAppQuit = false; // نصب فقط با دکمهٔ «نصب با ریستارت»
 
-autoUpdater.on('checking-for-update', () => sendUpdateEvent({ type: 'checking-for-update' }));
-autoUpdater.on('update-available', (info) =>
-  sendUpdateEvent({ type: 'update-available', version: info && info.version })
-);
-autoUpdater.on('update-not-available', (info) =>
-  sendUpdateEvent({ type: 'update-not-available', version: info && info.version })
-);
-autoUpdater.on('download-progress', (p) =>
-  sendUpdateEvent({ type: 'download-progress', percent: p ? p.percent : 0 })
-);
-autoUpdater.on('update-downloaded', (info) =>
-  sendUpdateEvent({ type: 'update-downloaded', version: info && info.version })
-);
-autoUpdater.on('error', (err) =>
-  sendUpdateEvent({ type: 'error', message: err && err.message ? err.message : 'نامشخص' })
-);
+  autoUpdater.on('checking-for-update', () => sendUpdateEvent({ type: 'checking-for-update' }));
+  autoUpdater.on('update-available', (info) =>
+    sendUpdateEvent({ type: 'update-available', version: info && info.version })
+  );
+  autoUpdater.on('update-not-available', (info) =>
+    sendUpdateEvent({ type: 'update-not-available', version: info && info.version })
+  );
+  autoUpdater.on('download-progress', (p) =>
+    sendUpdateEvent({ type: 'download-progress', percent: p ? p.percent : 0 })
+  );
+  autoUpdater.on('update-downloaded', (info) =>
+    sendUpdateEvent({ type: 'update-downloaded', version: info && info.version })
+  );
+  autoUpdater.on('error', (err) =>
+    sendUpdateEvent({ type: 'error', message: err && err.message ? err.message : 'نامشخص' })
+  );
+}
 
 // ---------------- IPC (کانال‌های سفیدِ preload) ----------------
 ipcMain.handle('shell:get-version', () => app.getVersion());
 ipcMain.handle('shell:check-for-updates', async () => {
-  if (!app.isPackaged) return false; // در توسعه کانال آپدیتی نیست
+  if (!autoUpdater || !app.isPackaged) return false; // توسعه/نبودِ ماژول
   try {
     await autoUpdater.checkForUpdates();
     return true;
@@ -79,6 +91,10 @@ ipcMain.handle('shell:check-for-updates', async () => {
   }
 });
 ipcMain.handle('shell:download-update', async () => {
+  if (!autoUpdater) {
+    sendUpdateEvent({ type: 'error', message: 'دانلود مستقیم در این نسخه در دسترس نیست' });
+    return false;
+  }
   if (!app.isPackaged) {
     sendUpdateEvent({ type: 'error', message: 'دانلود مستقیم فقط در نسخهٔ نصب‌شده کار می‌کند' });
     return false;
@@ -95,6 +111,7 @@ ipcMain.handle('shell:download-update', async () => {
   }
 });
 ipcMain.handle('shell:quit-and-install', () => {
+  if (!autoUpdater) return false;
   autoUpdater.quitAndInstall();
   return true;
 });

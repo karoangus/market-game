@@ -27,6 +27,24 @@ function check(cond, msg) {
   }
 }
 
+// 🐛 رگرسیون نسخهٔ ۲٫۳٫۰: electron-updater در devDependencies بود و
+// موقع اجرا «Cannot find module» می‌داد — باید در dependencies باشد
+// تا electron-builder آن را داخل EXE بسته‌بندی کند.
+{
+  const { readFileSync } = await import('node:fs');
+  const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
+  check(
+    !!(pkg.dependencies && pkg.dependencies['electron-updater']),
+    'electron-updater در dependencies است (نه devDependencies) تا داخل EXE برود'
+  );
+  check(
+    !(pkg.devDependencies && pkg.devDependencies['electron-updater']),
+    'electron-updater در devDependencies نیست'
+  );
+  const mainSrc = readFileSync(join(ROOT, 'electron', 'main.js'), 'utf8');
+  check(/try\s*\{[\s\S]*?require\('electron-updater'\)/.test(mainSrc), 'لودِ electron-updater در main.js دفاعی (try/catch) است');
+}
+
 const server = createStaticServer(ROOT);
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${server.address().port}`;
