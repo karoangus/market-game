@@ -392,3 +392,10 @@ canvas#game {
     opacity: 0.55;
   }
 }
+/* روی دسکتاپِ ماوس‌دار دکمه‌های لمسی فقط مزاحم‌اند و روی صفحه می‌افتند —
+   روی دستگاهِ لمسی (pointer درشت) همچنان نمایش داده می‌شوند */
+@media (hover: hover) and (pointer: fine) {
+  .touch {
+    display: none;
+  }
+}

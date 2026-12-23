@@ -24,6 +24,9 @@ import {
   PLAYER_RADIUS,
   computeBaseFov,
   touchLookSens,
+  detectTouchMode,
+  keyToCanonicalCodes,
+  setKeyState,
   BASE_FOV,
   PORTRAIT_FOV_MAX,
   RUN_FOV_BOOST,
@@ -338,6 +341,65 @@ console.log('۹) کنترل‌کننده: FOV عمودی، همگام‌سازی
   fp2.touchRun = false;
   fp2.update(1 / 60, false);
   check(fp2.fovTarget === fp2.baseFov, 'پایان تندروی → FOV هدف به پایه برمی‌گردد');
+}
+
+console.log('۱۰) دسکتاپ: تشخیص لمسی، نگاشت کلیدِlayoutها، و نگاه با کشیدنِ ماوس');
+{
+  // لپ‌تاپ لمسی ویندوزی: هم coarse هم fine → ماوس برنده است (باگ قدیمی:
+  // maxTouchPoints>0 کافی بود و Pointer Lock هرگز درخواست نمی‌شد)
+  check(detectTouchMode({ coarse: true, fine: true, maxTouchPoints: 10 }) === false, 'لپ‌تاپ لمسی با ماوس → حالت ماوس، نه لمسی');
+  check(detectTouchMode({ coarse: true, fine: false }) === true, 'گوشی/تبلتِ لمسیِ خالص → حالت لمسی');
+  check(detectTouchMode({ coarse: false, fine: true }) === false, 'فقط ماوس/ترک‌پد → حالت ماوس');
+  check(detectTouchMode({ coarse: false, fine: false, maxTouchPoints: 5 }) === true, 'بدون اطلاعات دقیق → حدسِ لمسی از maxTouchPoints');
+  check(detectTouchMode({}) === false, 'بدون هیچ اطلاعاتی → ماوس');
+
+  // نگاشت بر اساس e.key: چیدمان فارسی (ص ش س ی) و AZERTY ‏(ZQSD)
+  check(keyToCanonicalCodes('', 'w').includes('KeyW'), 'حرف w → جلو');
+  check(keyToCanonicalCodes('', 'z').includes('KeyW'), 'AZERTY: حرف z → جلو');
+  check(keyToCanonicalCodes('', 'ص').includes('KeyW'), 'فارسی: ص (جای W) → جلو');
+  check(keyToCanonicalCodes('', 'ش').includes('KeyA'), 'فارسی: ش (جای A) → چپ');
+  check(keyToCanonicalCodes('', 'س').includes('KeyS'), 'فارسی: س (جای S) → عقب');
+  check(keyToCanonicalCodes('', 'ی').includes('KeyD'), 'فارسی: ی (جای D) → راست');
+  check(keyToCanonicalCodes('KeyW', 'ص').filter((c) => c === 'KeyW').length === 1, 'code و key هر دو KeyW بدهند → یکی حساب می‌شود');
+  check(keyToCanonicalCodes('', ' ').includes('Space'), 'Space با e.key هم شناخته می‌شود');
+  check(keyToCanonicalCodes('', 'Shift').includes('ShiftLeft'), 'Shift با e.key هم شناخته می‌شود');
+
+  // setKeyState بالا/پایین
+  {
+    const keys = Object.create(null);
+    setKeyState(keys, '', 'w', true);
+    check(keys.KeyW === true, 'setKeyState پایین: KeyW روشن');
+    setKeyState(keys, '', 'w', false);
+    check(!keys.KeyW, 'setKeyState بالا: KeyW خاموش');
+  }
+
+  // حرکت فقط با حرفِ کلید (بدون e.code) — سناریوی کیبورد فارسی
+  {
+    const nav = new NavGrid();
+    const { fp } = makeFakeFirstPerson(nav);
+    fp.attract = false;
+    setKeyState(fp.keys, '', 'ص', true);
+    const z0 = fp.pos.z;
+    for (let i = 0; i < 60; i++) fp.update(1 / 60, false);
+    check(Math.abs(fp.pos.z - z0) > 0.1, 'با حرف فارسیِ «ص» هم به جلو حرکت می‌کنی');
+  }
+
+  // کشیدنِ ماوس = نگاه (وقتی Pointer Lock نیست)
+  {
+    const nav = new NavGrid();
+    const { fp } = makeFakeFirstPerson(nav);
+    fp.attract = false;
+    const yaw0 = fp.yaw;
+    fp._setTouchMode(true);
+    fp._onPointerDown({ pointerType: 'mouse', pointerId: 7, clientX: 10, clientY: 10 });
+    check(fp.touchMode === false, 'اولین کلیکِ واقعیِ ماوس روی لپ‌تاپ لمسی → حالت لمسی اصلاح می‌شود');
+    fp._startDragLook({ pointerId: 7, clientX: 100, clientY: 100 });
+    fp._onMouseDragMove({ pointerId: 7, clientX: 140, clientY: 100 });
+    check(fp.yaw < yaw0 - 0.05, `کشیدنِ ماوس به راست نگاه را می‌چرخاند (${(yaw0 - fp.yaw).toFixed(3)} رادیان)`);
+    check(fp._suppressClick === true, 'کلیکِ پایانیِ درگ سرکوب می‌شود تا قفل را ناخواسته تریگر نکند');
+    fp._onPointerUp({ pointerId: 7 });
+    check(fp._dragLook === null, 'با رهاکردنِ دکمه، درگ تمام می‌شود');
+  }
 }
 
 console.log('');

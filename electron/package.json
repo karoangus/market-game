@@ -1,0 +1,6 @@
+{
+  "name": "market-game-electron",
+  "private": true,
+  "type": "commonjs",
+  "main": "main.js"
+}

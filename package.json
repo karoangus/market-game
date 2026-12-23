@@ -1,11 +1,15 @@
 {
   "name": "market-game",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "private": true,
-  "description": "سوپرمارکت من — بازی سه‌بعدی مدیریت سوپرمارکت (Three.js خالص، بدون build step)",
+  "author": "karoangus",
+  "description": "سوپرمارکت من — بازی سه‌بعدی مدیریت سوپرمارکت (Three.js خالص، بدون build step) + نسخهٔ ویندوز با Electron",
   "type": "module",
+  "main": "electron/main.js",
   "scripts": {
-    "test": "node test/economy.test.mjs && node test/nav.test.mjs && node test/fps.test.mjs && node test/fullscreen.test.mjs && node test/boot.test.mjs && node test/scene.test.mjs && node test/obsidian.test.mjs && node test/borj.test.mjs && node test/borj_ui.test.mjs && node test/perf.test.mjs && node test/sky.test.mjs",
+    "test": "node test/economy.test.mjs && node test/nav.test.mjs && node test/fps.test.mjs && node test/fullscreen.test.mjs && node test/boot.test.mjs && node test/scene.test.mjs && node test/obsidian.test.mjs && node test/borj.test.mjs && node test/borj_ui.test.mjs && node test/perf.test.mjs && node test/sky.test.mjs && node test/shell_update.test.mjs && node test/electron_server.test.mjs && node test/bump.test.mjs",
+    "desktop": "electron .",
+    "dist:win": "electron-builder --win nsis --publish never",
     "test:perf": "node test/perf.test.mjs",
     "test:sky": "node test/sky.test.mjs",
     "test:scene": "node test/scene.test.mjs",
@@ -20,6 +24,9 @@
     "test:borj:ui": "node test/borj_ui.test.mjs"
   },
   "devDependencies": {
+    "electron": "^32.0.0",
+    "electron-builder": "^25.0.0",
+    "electron-updater": "^6.3.0",
     "jsdom": "^30.0.0",
     "three": "file:vendor/three"
   }

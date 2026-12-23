@@ -572,6 +572,14 @@ export function initUI(hooks) {
   document.querySelectorAll('.sheet-close').forEach((b) => b.addEventListener('click', () => closeSheet()));
   $('sheet-backdrop').addEventListener('click', () => closeSheet());
 
+  // 🐛 دسکتاپ: دکمهٔ کلیک‌شده فوکوس را نگه می‌داشت و Space/Enterِ بعدی
+  // هنگام بازی همان دکمه را دوباره می‌زد (مثلاً شروعِ دوبارهٔ روز).
+  // فوکوس بعد از هر کلیکِ دکمه رها می‌شود — بازی صفحه‌کلید را می‌گیرد.
+  document.addEventListener('click', (e) => {
+    const b = e.target && e.target.closest ? e.target.closest('button') : null;
+    if (b && b.blur) b.blur();
+  });
+
   // تأمین‌کننده (event delegation)
   $('supplier-rows').addEventListener('click', (e) => {
     const b = e.target.closest('button');

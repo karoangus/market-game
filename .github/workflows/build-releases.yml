@@ -1,0 +1,120 @@
+# =============================================================
+#  build-releases — ساخت نسخهٔ ویندوز (EXE) و انتشار روی GitHub
+#
+#  • روی هر پوش (push) به main و با دکمهٔ دستی (workflow_dispatch):
+#    اول نسخهٔ داخل app-version.json با تگ آخرین Release مقایسه
+#    می‌شود؛ اگر همان نسخه قبلاً منتشر شده باشد بیلد SKIP می‌شود
+#    (صرفه‌جویی در پهنای باند/زمان) — مگر force=true.
+#  • اگر بیلد لازم بود: تست‌ها → بیلد EXE روی windows-latest →
+#    انتشار GitHub Release با تگ v<version>
+#    (آپلود: EXE + فایل blockmap + latest.yml برای آپدیت تفاضلی)
+# =============================================================
+
+name: Build Windows Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'اجبار به بیلد حتی اگر این نسخه قبلاً منتشر شده باشد'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-releases
+  cancel-in-progress: false
+
+jobs:
+  version-check:
+    name: بررسی نسخهٔ فعلی
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      tag: ${{ steps.v.outputs.tag }}
+      should_build: ${{ steps.v.outputs.should_build }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        name: نسخهٔ ریپو را با آخرین انتشار مقایسه کن
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          VER=$(node -p "require('./app-version.json').version")
+          TAG="v$VER"
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          if [ "$FORCE" = "true" ]; then
+            echo "force=true → بیلد اجباری"
+            echo "should_build=true" >> "$GITHUB_OUTPUT"
+          elif gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "$TAG قبلاً منتشر شده است → بیلد skip می‌شود"
+            echo "should_build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "$TAG هنوز منتشر نشده است → بیلد لازم است"
+            echo "should_build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  test:
+    name: تست‌ها
+    needs: version-check
+    if: needs.version-check.outputs.should_build == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  build:
+    name: بیلد EXE و انتشار
+    needs: [version-check, test]
+    if: needs.version-check.outputs.should_build == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      VERSION: ${{ needs.version-check.outputs.version }}
+      TAG: ${{ needs.version-check.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      # --publish never داخل اسکریپت dist:win است؛ انتشار را قدم بعدی انجام می‌دهد
+      - name: بیلد نصب‌کنندهٔ ویندوز
+        run: npm run dist:win
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: بررسی فایل‌های خروجی (نام قطعی باید با مانیفست یکی باشد)
+        shell: bash
+        run: |
+          ls -la dist/
+          test -f "dist/MarketGame-$VERSION-setup.exe"
+          ls dist/*.blockmap
+          test -f dist/latest.yml
+      - name: انتشار روی GitHub Releases (EXE + blockmap + latest.yml)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          NOTES="سوپرمارکت من نسخهٔ $VERSION — بهبود حرکت و نگاه روی دسکتاپ، رفع باگ‌های دسکتاپ هر سه بازی، و نسخهٔ ویندوز با آپدیت کم‌حجم (دانلود تفاضلی)."
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "انتشار $TAG هست → آپلودِ دوبارهٔ فایل‌ها (clobber)"
+            gh release upload "$TAG" dist/*.exe dist/*.blockmap dist/latest.yml \
+              --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" dist/*.exe dist/*.blockmap dist/latest.yml \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "سوپرمارکت من $TAG" \
+              --notes "$NOTES"
+          fi
