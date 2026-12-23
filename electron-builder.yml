@@ -35,6 +35,11 @@ files:
 
 asar: true
 
+# ⚠️ وابستگی‌های production (دهنهٔ dependencies در package.json — مثل
+# electron-updater) خودکار و همراه با وابستگی‌هایشان داخل asar بسته‌بندی
+# می‌شوند. هرگز ماژولِ لازم در main را در devDependencies نگذار:
+# نسخهٔ ۲٫۳٫۰ دقیقاً با همین اشتباه «Cannot find module» کرش کرد.
+
 win:
   target:
     - target: nsis
