@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const require = createRequire(import.meta.url);
-const { createStaticServer } = require('../electron/server.js');
+const { createStaticServer, DEFAULT_PORT, listenWithFallback } = require('../electron/server.js');
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -95,6 +95,28 @@ try {
     });
   });
   check(escape === 403 || escape === 404, `فرار از ریشه بسته است (وضعیت ${escape})`);
+
+  // 🐛 «یکبارمصرف بودن» نسخهٔ دسکتاپ: پورت باید ثابت بماند تا origin و
+  // localStorage (پیشرفت بازی) بین اجراها حفظ شود.
+  check(Number.isInteger(DEFAULT_PORT) && DEFAULT_PORT > 1024, 'پورتِ پیش‌فرضِ ثابت تعریف شده است');
+  {
+    const occupied = server.address().port; // سرور اول هنوز بالاست
+    const s2 = createStaticServer(ROOT);
+    const p2 = await listenWithFallback(s2, [occupied, 0]);
+    check(p2 !== occupied && p2 > 0, 'پورتِ اشغال‌شده رد می‌شود و به پورت آزاد بعدی می‌رود');
+    const r2 = await fetch(`http://127.0.0.1:${p2}/`);
+    check(r2.status === 200, 'سرور دوم روی پورت جایگزین جواب می‌دهد');
+    s2.close();
+
+    // پورت آزادِ ترجیحی دقیقاً همان انتخاب می‌شود (origin ثابت می‌ماند)
+    const probe = createStaticServer(ROOT);
+    const freePort = await listenWithFallback(probe, [0]);
+    await new Promise((r) => probe.close(r));
+    const s3 = createStaticServer(ROOT);
+    const p3 = await listenWithFallback(s3, [freePort, 0]);
+    check(p3 === freePort, 'پورتِ ترجیحیِ آزاد عیناً انتخاب می‌شود — origin بین اجراها ثابت می‌ماند');
+    s3.close();
+  }
 } finally {
   server.close();
 }

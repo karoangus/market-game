@@ -52,9 +52,9 @@ export const RUN_FOV_BOOST = 8; // باز شدن FOV هنگام تندروی (ح
 
 // ---------- متن راهنمای کنترل ----------
 const TIP_TOUCH = '🕹️ چپ: راه‌رفتن · 🏃 نگه‌دار = دویدن · راست: نگاه';
-const TIP_MOUSE = '🖱️ کلیک یا بکش: نگاه · WASD حرکت · Shift دویدن · E تعامل';
+const TIP_MOUSE = '🖱️ کلیک: نگاه · T: موس آزاد/نگاه · WASD حرکت · Shift دویدن · E تعامل';
 const TIP_MOUSE_DRAG =
-  '🖱️ قفلِ ماوس در دسترس نیست — بکش و نگاه کن · WASD حرکت · Shift دویدن · E تعامل';
+  '🖱️ بکش و نگاه کن · T: موس آزاد · WASD حرکت · Shift دویدن · E تعامل';
 
 /**
  * آیا دستگاه «لمسیِ اولیه» است؟ (موبایل/تبلت)
@@ -106,6 +106,8 @@ const KEY_LETTER_ALIASES = {
   'ي': 'KeyD', // عربی (ي)
   e: 'KeyE',
   'ث': 'KeyE',
+  t: 'KeyT',
+  'ف': 'KeyT', // فارسی: جای T روی صفحه
 };
 
 /** از روی (code, key) یک رویداد کلید، کدهای کانونیِ معادل را می‌دهد */
@@ -330,6 +332,18 @@ export class FirstPerson {
     this.elJoy = mk('fp-joy', 'fp-el', '<div id="fp-joy-knob"></div>');
     this.elRun = mk('fp-run', 'fp-el', '🏃');
     this.elAct = mk('fp-act', 'fp-el', '✋');
+    // دکمهٔ سوییچِ ماوس (دسکتاپ): نگاه ↔ نشانگر آزاد — معادلِ کلید T.
+    // وقتی ماوس قفل است (نگاه با موس) دکمه دیده نمی‌شود ولی T آزادش می‌کند؛
+    // وقتی آزاد است، کلیک روی این دکمه (یا T) دوباره قفل می‌کند.
+    this.elMouse = mk('fp-mouse', 'fp-el', '🖱️');
+    if (this.elMouse && this.elMouse.addEventListener) {
+      this.elMouse.addEventListener('pointerdown', (e) => {
+        if (e.preventDefault) e.preventDefault();
+        if (e.stopPropagation) e.stopPropagation();
+        this._tipDismissed = true;
+        this.toggleMouseLock();
+      });
+    }
     this._hintText = '';
     // دکمهٔ 🏃: نگه‌داشتن = تندروی (معادل Shift)
     if (this.elRun && this.elRun.addEventListener) {
@@ -384,6 +398,8 @@ export class FirstPerson {
       )
         e.preventDefault();
       if (codes.includes('KeyE') && !e.repeat) this._interact();
+      // T: سوییچِ موس بین «نگاه» (قفل) و «نشانگر آزاد» برای کلیک‌کردن روی HUD
+      if (codes.includes('KeyT') && !e.repeat) this.toggleMouseLock();
     });
     window.addEventListener('keyup', (e) => {
       setKeyState(this.keys, e.code, e.key, false);
@@ -456,6 +472,7 @@ export class FirstPerson {
       code === 'KeyE' ||
       code === 'ShiftLeft' ||
       code === 'ShiftRight' ||
+      code === 'KeyT' ||
       code === 'ArrowUp' ||
       code === 'ArrowDown' ||
       code === 'ArrowLeft' ||
@@ -466,6 +483,23 @@ export class FirstPerson {
 
   _paused() {
     return this.attract || this.mode !== 'play' || this.isBlocked();
+  }
+
+  /**
+   * سوییچِ موس (کلید T یا دکمهٔ 🖱️):
+   * قفل است → آزادش کن تا نشانگر بیاید و بشود HUD/پنل‌ها را کلیک کرد؛
+   * آزاد است → قفل کن و نگاه با موس برگردد. روی موبایل بی‌اثر است.
+   */
+  toggleMouseLock() {
+    if (this.attract || this.mode !== 'play' || this.isBlocked() || this.touchMode) return;
+    if (this.locked) {
+      try {
+        if (typeof document !== 'undefined' && document.exitPointerLock) document.exitPointerLock();
+      } catch (_) {}
+      this.locked = false; // در تست/DOM-less هم حالت داخلی درست بماند؛ رویداد change هم تأییدش می‌کند
+    } else {
+      this._requestLock();
+    }
   }
 
   _requestLock() {
@@ -971,6 +1005,9 @@ export class FirstPerson {
     );
     toggle(this.elAct, showAim && this.touchMode);
     toggle(this.elRun, inGame && !blocked && this.touchMode);
+    // دکمهٔ سوییچِ موس: فقط دسکتاپ و وقتی نشانگر آزاد است (وقتی قفل است
+    // نشانگر روی صفحه نیست که دکمه را بزنی — آن‌وقت کلید T آزادش می‌کند)
+    toggle(this.elMouse, inGame && !blocked && !this.touchMode && !this.locked);
     // جوی‌استیک فقط وقتی انگشت روی آن است
     if (this._joy && this.elJoy) {
       this.elJoy.classList.add('show');
