@@ -29,7 +29,8 @@ try {
 } catch (err) {
   console.warn('[shell] electron-updater در دسترس نیست؛ آپدیت مستقیم غیرفعال است:', err.message);
 }
-const { createStaticServer } = require('./server');
+const fs = require('node:fs');
+const { createStaticServer, DEFAULT_PORT, listenWithFallback } = require('./server');
 
 const APP_TITLE = 'سوپرمارکت من';
 const THEME_BG = '#0a141d'; // هماهنگ با <meta name="theme-color"> بازی
@@ -199,14 +200,22 @@ function createWindow() {
 app.whenReady().then(async () => {
   buildMenu();
 
-  // فایل‌های برنامه از سرور محلیِ 127.0.0.1 (پورت تصادفی)
+  // فایل‌های برنامه از سرور محلیِ 127.0.0.1 — روی پورتِ ثابت/ذخیره‌شده،
+  // نه تصادفی: origin ثابت یعنی localStorage (پیشرفت بازی) و کش Service
+  // Worker بین اجراها حفظ می‌شود، وگرنه برنامه «یکبارمصرف» می‌شد.
   const root = app.getAppPath();
+  const portFile = path.join(app.getPath('userData'), 'local-server-port.json');
+  let storedPort = null;
+  try {
+    const parsed = JSON.parse(fs.readFileSync(portFile, 'utf8'));
+    if (Number.isInteger(parsed.port)) storedPort = parsed.port;
+  } catch (_) {}
   server = createStaticServer(root);
-  await new Promise((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', resolve);
-  });
-  serverOrigin = 'http://127.0.0.1:' + server.address().port;
+  const actualPort = await listenWithFallback(server, [storedPort, DEFAULT_PORT, 0]);
+  serverOrigin = 'http://127.0.0.1:' + actualPort;
+  try {
+    fs.writeFileSync(portFile, JSON.stringify({ port: actualPort }));
+  } catch (_) {}
 
   createWindow();
 

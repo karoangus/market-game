@@ -402,6 +402,43 @@ console.log('۱۰) دسکتاپ: تشخیص لمسی، نگاشت کلیدِlayo
   }
 }
 
+console.log('۱۱) کلید T: سوییچِ موس بین نگاه و نشانگر آزاد');
+{
+  check(keyToCanonicalCodes('', 't').includes('KeyT'), 'حرف t → KeyT');
+  check(keyToCanonicalCodes('', 'ف').includes('KeyT'), 'فارسی: ف (جای T) → KeyT');
+
+  const nav = new NavGrid();
+  const { fp } = makeFakeFirstPerson(nav);
+  fp.attract = false;
+  fp.touchMode = false;
+  let lockCalls = 0;
+  fp.canvas.requestPointerLock = () => {
+    lockCalls++;
+  };
+
+  // موس آزاد → T قفل می‌کند (نگاه با موس)
+  fp.locked = false;
+  fp.toggleMouseLock();
+  check(lockCalls === 1, 'با موسِ آزاد، T قفلِ نگاه را درخواست می‌کند');
+
+  // موس قفل → T آزادش می‌کند (نشانگر برای کلیک روی HUD)
+  fp.locked = true;
+  fp.toggleMouseLock();
+  check(fp.locked === false, 'با موسِ قفل‌شده، T نشانگر را آزاد می‌کند');
+
+  // روی موبایل بی‌اثر است
+  fp.touchMode = true;
+  fp.locked = false;
+  fp.toggleMouseLock();
+  check(lockCalls === 1, 'در حالت لمسی، T قفلِ ماوس درخواست نمی‌کند');
+
+  // در حالت attract (منوی شروع) هم کاری نمی‌کند
+  fp.touchMode = false;
+  fp.attract = true;
+  fp.toggleMouseLock();
+  check(lockCalls === 1, 'در منوی شروع، T کاری نمی‌کند');
+}
+
 console.log('');
 console.log(`${passed} تست گذشت، ${failed} تست شکست`);
 if (failed) process.exit(1);

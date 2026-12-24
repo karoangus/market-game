@@ -1,6 +1,6 @@
 {
   "name": "market-game",
-  "version": "2.3.1",
+  "version": "2.3.2",
   "private": true,
   "author": "karoangus",
   "description": "سوپرمارکت من — بازی سه‌بعدی مدیریت سوپرمارکت (Three.js خالص، بدون build step) + نسخهٔ ویندوز با Electron",

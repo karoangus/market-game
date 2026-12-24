@@ -103,4 +103,47 @@ function createStaticServer(rootDir) {
   });
 }
 
-module.exports = { createStaticServer, MIME, DENIED_PREFIXES };
+// =============================================================
+//  پورتِ ثابت — تا پیشرفت بازی «یکبارمصرف» نشود
+//
+//  🐛 باگ نسخهٔ ۲٫۳٫۰: سرور روی پورت تصادفی (۰) بالا می‌آمد؛ یعنی
+//     هر اجرا یک origin تازه (127.0.0.1:xxxxx) داشت. localStorage و
+//     کش Service Worker به origin بسته‌اند، پس هر بار بستن/بازکردن
+//     برنامه، ذخیرهٔ بازی از اول شروع می‌شد — انگار برنامه یکبارمصرف
+//     است. حالا پورت ثابتِ پیش‌فرض داریم و پورتِ استفاده‌شده در
+//     userData ذخیره می‌شود تا اجراهای بعدی همان origin را ببینند.
+//     (تک‌نمونه‌بودن پنجره یعنی تصادم پورت با خودمان نداریم؛ اگر
+//     برنامهٔ دیگری پورت را گرفته بود، به پورت بعدی می‌رویم.)
+// =============================================================
+const DEFAULT_PORT = 18765;
+
+function listenOnCandidate(server, port) {
+  return new Promise((resolve, reject) => {
+    const onError = (err) => reject(err);
+    server.once('error', onError);
+    server.listen(port, '127.0.0.1', () => {
+      server.removeListener('error', onError);
+      resolve(server.address().port);
+    });
+  });
+}
+
+/**
+ * سرور را روی اولین پورتِ آزاد از فهرست candidates بالا می‌آورد.
+ * ۰ یعنی «تصادفی» (فقط آخرین گزینهٔ fallback). شمارهٔ واقعی پورت را برمی‌گرداند.
+ */
+async function listenWithFallback(server, candidates) {
+  const tried = [...new Set(candidates.filter((p) => Number.isInteger(p) && p >= 0))];
+  let lastErr = null;
+  for (const port of tried) {
+    try {
+      return await listenOnCandidate(server, port);
+    } catch (err) {
+      lastErr = err;
+      if (err.code !== 'EADDRINUSE' && err.code !== 'EACCES') throw err;
+    }
+  }
+  throw lastErr || new Error('هیچ پورت آزادی پیدا نشد');
+}
+
+module.exports = { createStaticServer, MIME, DENIED_PREFIXES, DEFAULT_PORT, listenWithFallback };
